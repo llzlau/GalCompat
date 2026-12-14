@@ -12,7 +12,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const title = "GalCompat v0.1.0  ·  繁星兼容修复（预览版）"
+const title = "GalCompat v0.2.0  ·  游戏兼容检测（预览版）"
 const game = "《抬头看看吧，看那天上的繁星》本篇\nAUGUST 繁中汉化 v1.10"
 
 func ptr(s string) *uint16 { return windows.StringToUTF16Ptr(s) }
@@ -41,9 +41,9 @@ type openFile struct {
 
 func choose() string {
 	var buf [32768]uint16
-	filter := append(windows.StringToUTF16("繁星汉化程序 ("+launcher+")"), windows.StringToUTF16(launcher)...)
+	filter := append(windows.StringToUTF16("游戏程序 (*.exe)"), windows.StringToUTF16("*.exe")...)
 	filter = append(filter, 0)
-	o := openFile{filter: &filter[0], file: &buf[0], maxFile: uint32(len(buf)), title: ptr("选择游戏目录里的 " + launcher), flags: 0x1000 | 0x800 | 0x8 | 0x80000}
+	o := openFile{filter: &filter[0], file: &buf[0], maxFile: uint32(len(buf)), title: ptr("选择游戏主程序 · 前奏诗 / 12月的夏娃 / 繁星"), flags: 0x1000 | 0x800 | 0x8 | 0x80000}
 	o.size = uint32(unsafe.Sizeof(o))
 	ok, _, _ := windows.NewLazySystemDLL("comdlg32.dll").NewProc("GetOpenFileNameW").Call(uintptr(unsafe.Pointer(&o)))
 	if ok == 0 {
@@ -87,21 +87,32 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(filepath.Dir(exe), launcher)
+	dir := filepath.Dir(exe)
+	path := filepath.Join(dir, launcher)
 	if len(os.Args) > 1 {
 		path = os.Args[1]
 	} else if _, e := os.Stat(path); os.IsNotExist(e) {
+		handled, e := showMinori(dir)
+		if e != nil || handled {
+			return e
+		}
 		path = choose()
 	}
 	if path == "" {
 		return nil
 	}
-	if !strings.EqualFold(filepath.Base(path), launcher) {
-		return fmt.Errorf("请选择 %s", launcher)
-	}
-	dir, err := filepath.Abs(filepath.Dir(path))
+	dir, err = filepath.Abs(filepath.Dir(path))
 	if err != nil {
 		return err
+	}
+	if !strings.EqualFold(filepath.Base(path), launcher) {
+		if strings.EqualFold(filepath.Ext(path), ".exe") {
+			handled, e := showMinori(dir)
+			if e != nil || handled {
+				return e
+			}
+		}
+		return fmt.Errorf("未识别到支持的版本。请在游戏根目录选择前奏诗、12月的夏娃或繁星的主程序。")
 	}
 	if err = checkGame(dir); err != nil {
 		return err
@@ -147,6 +158,15 @@ func run() error {
 func main() {
 	runtime.LockOSThread()
 	if err := run(); err != nil {
-		dialog("操作未完成\n\n"+err.Error()+"\n\n仅支持 "+game+"。请检查版本、网络和目录权限。", windows.MB_ICONERROR)
+		dialog("操作未完成\n\n"+err.Error()+"\n\n请检查文件版本和目录权限。", windows.MB_ICONERROR)
 	}
+}
+
+func showMinori(dir string) (bool, error) {
+	report, err := minoriReport(dir, minoriSamples, eveRegistry)
+	if err != nil || report == "" {
+		return false, err
+	}
+	dialog(report+"\n\n"+dir+"\n仅检测，未修改文件或注册表。", windows.MB_ICONINFORMATION)
+	return true, nil
 }
