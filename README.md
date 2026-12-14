@@ -2,9 +2,22 @@
 
 给新版 Windows 上打不开的老 Galgame 做一点兼容检测和修复。
 
-**[下载 GalCompat.exe · v0.3.0 预览版](https://github.com/llzlau/GalCompat/releases/download/v0.3.0/GalCompat.exe)**　[版本记录](https://github.com/llzlau/GalCompat/releases)　[反馈问题](https://github.com/llzlau/GalCompat/issues)
+**[下载 GalCompat.exe · v0.4.0 预览版](https://github.com/llzlau/GalCompat/releases/download/v0.4.0/GalCompat.exe)**　[版本记录](https://github.com/llzlau/GalCompat/releases)　[反馈问题](https://github.com/llzlau/GalCompat/issues)
 
-## 怎么用
+## v0.4.0 游戏库体检（预览版）
+
+把整个游戏文件夹拖到 GalCompat.exe 上就能看报告。也可以双击工具，在选择模式时点「否」选文件夹。只想查一个程序就拖入 EXE，已支持的游戏仍优先走下方的专项检测。工具放在这些游戏目录内可能直接进入专项检测。
+
+体检离线只读，不启动游戏，不弹修复确认，不安装组件。报告只在窗口显示，可选中文字复制。分享前请检查相对路径中是否含有私人信息。
+
+- 按 EXE 计数，含汉化入口、安装程序和卸载工具。先看「建议核对」里自己实际使用的程序。能正常玩的不用动。
+- 检查 x86 / x64 静态导入、延迟导入、同目录 DLL 的间接依赖和首份内嵌清单。识别常见 VC++、旧版 DirectX，区分本地位数冲突、常见位置未找到、按需加载。系统目录和 WinSxS 仅提供候选线索。
+- 不模拟完整 Windows 加载过程，无法确认运行时动态加载、外部清单、程序集重定向、.NET 运行环境或游戏能否启动。加壳、资源不完整等情况可能显示待确认。
+- 包含子目录，跳过链接、离线项和工具备份目录。每次最多 3000 个 EXE，每个入口最多分析 96 个依赖节点。大型库建议分目录扫描。
+
+开发者可用命令行参数 `--scan "游戏目录或 EXE 路径"` 将 UTF-8 报告输出到标准输出，跳过专项修复界面。
+
+## 专项修复怎么用
 
 下载上面的 EXE 就行，不用安装。把游戏主程序拖到 GalCompat.exe 上，或者双击工具选游戏主程序。工具放在游戏根目录时会先自动识别，不用自己找版本。
 
