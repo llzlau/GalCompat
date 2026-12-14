@@ -12,7 +12,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const title = "GalCompat v0.4.0  ·  游戏兼容检测（预览版）"
+const title = "GalCompat v0.5.0  ·  游戏兼容检测（预览版）"
 const game = "《抬头看看吧，看那天上的繁星》本篇\nAUGUST 繁中汉化 v1.10"
 
 func ptr(s string) *uint16 { return windows.StringToUTF16Ptr(s) }
@@ -136,6 +136,7 @@ func run() error {
 				return e
 			}
 		}
+		suggestRuntime(path)
 		return showScan(path)
 	}
 	if err = checkGame(dir); err != nil {

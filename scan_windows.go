@@ -110,10 +110,15 @@ const (
 )
 
 func (s *scanner) diagnose(path string) (int, string) {
+	level, detail, _ := s.analyze(path)
+	return level, detail
+}
+func (s *scanner) analyze(path string) (int, string, []string) {
+	var missing []string
 	dir := filepath.Dir(path)
 	root := s.image(path)
 	if root.arch == "" {
-		return unknown, "无法识别或读取 x86/x64 PE"
+		return unknown, "无法识别或读取 x86/x64 PE", nil
 	}
 	lines := []string{root.arch}
 	if root.managed {
@@ -166,7 +171,12 @@ func (s *scanner) diagnose(path string) (int, string) {
 				case child.arch == "":
 					add(unknown, context+" 本地文件无法解析")
 				case child.arch != p.arch:
-					add(level, context+" 本地架构不符 "+child.arch)
+					msg := context + " 本地架构不符 " + child.arch
+					if sys := s.systemDLL(p.arch, name); name == "d3dcompiler_47.dll" && p.arch == "x64" && sys != "" && s.image(sys).arch == p.arch {
+						add(matched, msg+"，系统有 64 位副本，能启动就无需处理")
+					} else {
+						add(level, msg)
+					}
 				default:
 					if label != "" {
 						add(matched, context+" 同目录匹配架构")
@@ -177,6 +187,11 @@ func (s *scanner) diagnose(path string) (int, string) {
 				where := s.locate(dir, p.arch, name, assembly)
 				if where == "" {
 					add(level, context+" 常见位置未找到")
+					if !delayed && !root.managed && !root.partial && !p.partial && s.win != "" {
+						if _, e := os.Lstat(local); os.IsNotExist(e) {
+							missing = append(missing, name)
+						}
+					}
 				} else {
 					add(matched, context+" "+where)
 				}
@@ -184,7 +199,7 @@ func (s *scanner) diagnose(path string) (int, string) {
 		}
 	}
 	walk(filepath.Base(path), root, false)
-	return status, strings.Join(lines, "\n    ")
+	return status, strings.Join(lines, "\n    "), missing
 }
 
 func scanReport(root string) (string, error) {
@@ -285,6 +300,21 @@ func specialEntry(path string) string {
 		return "12月的夏娃 · 神风 V1.0"
 	case "fengdi":
 		return "12月的夏娃 · 枫笛 V1.51（只读）"
+	}
+	return ""
+}
+
+func (s *scanner) systemDLL(arch, name string) string {
+	if s.win == "" {
+		return ""
+	}
+	sys := "System32"
+	if arch == "x86" {
+		sys = "SysWOW64"
+	}
+	path := filepath.Join(s.win, sys, name)
+	if regular(path) {
+		return path
 	}
 	return ""
 }

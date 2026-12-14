@@ -47,7 +47,11 @@ func verify(path, want string) error {
 	}
 	defer f.Close()
 	h := sha256.New()
-	if _, err = io.Copy(h, io.LimitReader(f, 32<<20)); err != nil {
+	n, err := io.Copy(h, io.LimitReader(f, (32<<20)+1))
+	if n > 32<<20 {
+		return fmt.Errorf("文件超过校验上限")
+	}
+	if err != nil {
 		return err
 	}
 	if !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), want) {
@@ -85,7 +89,7 @@ func fetch(url, path, hash string) error {
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(f, io.LimitReader(res.Body, 8<<20))
+	_, err = io.Copy(f, io.LimitReader(res.Body, (32<<20)+1))
 	if e := f.Close(); err == nil {
 		err = e
 	}
