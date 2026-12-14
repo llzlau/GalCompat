@@ -35,7 +35,8 @@ func TestMinori(t *testing.T) {
 				}
 			}
 			called := false
-			report, err := minoriReport(d, samples, func(dir string) string { called = true; return "测试路径" })
+			found, err := minoriFiles(d, samples)
+			report := describe(d, samples, func(dir string) string { called = true; return "测试路径" }, found)
 			must(t, err)
 			if called != tc.reg || (tc.want == nil && report != "") {
 				t.Fatal(report)
@@ -59,4 +60,81 @@ func TestMinori(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLocalRepair(t *testing.T) {
+	var samples []sample
+	for _, role := range []string{"original", "fixed", "kamikaze", "font", "loader", "eveDLL", "fengdi"} {
+		samples = append(samples, sample{int64(len(role)), fmt.Sprintf("%x", sha256.Sum256([]byte(role))), role})
+	}
+	t.Run("backup and undo", func(t *testing.T) {
+		d := t.TempDir()
+		p := minoriPlan{dir: d, replace: true}
+		orig := filepath.Join(d, patchDLL)
+		must(t, os.WriteFile(orig, []byte("original"), 0600))
+		must(t, p.apply(map[string][]byte{patchDLL: []byte("fixed")}, samples))
+		if identify(orig, samples) != "fixed" {
+			t.Fatal("not installed")
+		}
+		must(t, restoreMinori(d, samples))
+		if identify(orig, samples) != "original" {
+			t.Fatal("lost original")
+		}
+	})
+	t.Run("missing backup", func(t *testing.T) {
+		d := t.TempDir()
+		p := minoriPlan{dir: d, replace: true}
+		orig := filepath.Join(d, patchDLL)
+		must(t, os.WriteFile(orig, []byte("original"), 0600))
+		must(t, p.apply(map[string][]byte{patchDLL: []byte("fixed")}, samples))
+		must(t, os.Remove(filepath.Join(d, workName, backupName)))
+		if restoreMinori(d, samples) == nil || identify(orig, samples) != "fixed" {
+			t.Fatal("removed patch without backup")
+		}
+	})
+	t.Run("wrong version", func(t *testing.T) {
+		d := t.TempDir()
+		p := minoriPlan{dir: d}
+		if p.apply(map[string][]byte{patchDLL: []byte("bad")}, samples) == nil {
+			t.Fatal("accepted unknown patch")
+		}
+		if files, _ := os.ReadDir(d); len(files) != 0 {
+			t.Fatal(files)
+		}
+	})
+	kit := map[string][]byte{eveTarget: []byte("kamikaze"), fontDLL: []byte("font"), loaderEXE: []byte("loader")}
+	t.Run("keep fengdi", func(t *testing.T) {
+		d := t.TempDir()
+		p := minoriPlan{dir: d}
+		target := filepath.Join(d, eveTarget)
+		must(t, os.WriteFile(target, []byte("fengdi"), 0600))
+		if p.apply(kit, samples) == nil || identify(target, samples) != "fengdi" {
+			t.Fatal("overwrote target")
+		}
+	})
+	t.Run("rollback", func(t *testing.T) {
+		d := t.TempDir()
+		p := minoriPlan{dir: d}
+		must(t, os.WriteFile(filepath.Join(d, loaderEXE), []byte("other"), 0600))
+		if p.apply(kit, samples) == nil {
+			t.Fatal("expected conflict")
+		}
+		if files, _ := os.ReadDir(d); len(files) != 1 || files[0].Name() != loaderEXE {
+			t.Fatal(files)
+		}
+	})
+	t.Run("user replaced file", func(t *testing.T) {
+		d := t.TempDir()
+		p := minoriPlan{dir: d}
+		must(t, p.apply(kit, samples))
+		name := filepath.Join(d, fontDLL)
+		must(t, os.Remove(name))
+		must(t, os.WriteFile(name, kit[fontDLL], 0600))
+		if restoreMinori(d, samples) == nil {
+			t.Fatal("removed a replacement")
+		}
+		if files, _ := os.ReadDir(d); len(files) != 4 {
+			t.Fatal(files)
+		}
+	})
 }

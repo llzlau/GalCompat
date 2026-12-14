@@ -93,10 +93,10 @@ func eveRegistry(dir string) string {
 	return "安装路径匹配，安装字段齐全"
 }
 
-func minoriReport(dir string, samples []sample, registryStatus func(string) string) (string, error) {
+func minoriFiles(dir string, samples []sample) (map[string]string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	found := map[string]string{}
 	for _, f := range entries {
@@ -108,13 +108,17 @@ func minoriReport(dir string, samples []sample, registryStatus func(string) stri
 			found[role] = f.Name()
 		}
 	}
+	return found, nil
+}
+
+func describe(dir string, samples []sample, registryStatus func(string) string, found map[string]string) string {
 	yorino := found["yorino"] != "" || found["yorinoJP"] != ""
 	eve := found["eve"] != "" || found["fengdi"] != "" || found["kamikaze"] != ""
 	if !yorino && !eve {
-		return "", nil
+		return ""
 	}
 	if yorino && eve {
-		return "同一目录里发现两款游戏，请分开放置后再检测。", nil
+		return "同一目录里发现两款游戏，请分开放置后再检测。"
 	}
 	file := func(n string) string { return identify(filepath.Join(dir, n), samples) }
 	patch := file("MinoriPatch.dll")
@@ -172,11 +176,11 @@ func minoriReport(dir string, samples []sample, registryStatus func(string) stri
 					lines = append(lines, "12eve_chs.exe 版本未确认。")
 				}
 			} else {
-				lines = append(lines, "未识别到配套 Win10 启动器。")
+				lines = append(lines, "未识别到配套 Win10 启动器。请核对神风补丁包。")
 			}
 		} else if found["fengdi"] == "" {
 			lines = append(lines, "未识别到支持的汉化入口。")
 		}
 	}
-	return strings.Join(lines, "\n"), nil
+	return strings.Join(lines, "\n")
 }

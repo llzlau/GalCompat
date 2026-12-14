@@ -12,7 +12,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const title = "GalCompat v0.2.0  ·  游戏兼容检测（预览版）"
+const title = "GalCompat v0.3.0  ·  游戏兼容检测（预览版）"
 const game = "《抬头看看吧，看那天上的繁星》本篇\nAUGUST 繁中汉化 v1.10"
 
 func ptr(s string) *uint16 { return windows.StringToUTF16Ptr(s) }
@@ -39,11 +39,11 @@ type openFile struct {
 	reservedSize, flagsEx          uint32
 }
 
-func choose() string {
+func choose(caption, label, pattern string) string {
 	var buf [32768]uint16
-	filter := append(windows.StringToUTF16("游戏程序 (*.exe)"), windows.StringToUTF16("*.exe")...)
+	filter := append(windows.StringToUTF16(label), windows.StringToUTF16(pattern)...)
 	filter = append(filter, 0)
-	o := openFile{filter: &filter[0], file: &buf[0], maxFile: uint32(len(buf)), title: ptr("选择游戏主程序 · 前奏诗 / 12月的夏娃 / 繁星"), flags: 0x1000 | 0x800 | 0x8 | 0x80000}
+	o := openFile{filter: &filter[0], file: &buf[0], maxFile: uint32(len(buf)), title: ptr(caption), flags: 0x1000 | 0x800 | 0x8 | 0x80000}
 	o.size = uint32(unsafe.Sizeof(o))
 	ok, _, _ := windows.NewLazySystemDLL("comdlg32.dll").NewProc("GetOpenFileNameW").Call(uintptr(unsafe.Pointer(&o)))
 	if ok == 0 {
@@ -96,7 +96,7 @@ func run() error {
 		if e != nil || handled {
 			return e
 		}
-		path = choose()
+		path = choose("选择游戏主程序 · 前奏诗 / 12月的夏娃 / 繁星", "游戏程序 (*.exe)", "*.exe")
 	}
 	if path == "" {
 		return nil
@@ -163,10 +163,73 @@ func main() {
 }
 
 func showMinori(dir string) (bool, error) {
-	report, err := minoriReport(dir, minoriSamples, eveRegistry)
-	if err != nil || report == "" {
+	found, err := minoriFiles(dir, minoriSamples)
+	if err != nil {
 		return false, err
 	}
-	dialog(report+"\n\n"+dir+"\n仅检测，未修改文件或注册表。", windows.MB_ICONINFORMATION)
+	report := describe(dir, minoriSamples, eveRegistry, found)
+	if report == "" {
+		return false, nil
+	}
+	head := report + "\n\n" + dir + "\n\n"
+	const ask = windows.MB_YESNO | windows.MB_ICONQUESTION | windows.MB_DEFBUTTON2
+	if _, e := os.Lstat(filepath.Join(dir, workName)); !os.IsNotExist(e) {
+		if dialog(head+"找到 GalCompat 修复记录。请先退出游戏。\n还原本工具的修改？", ask) {
+			if err = restoreMinori(dir, minoriSamples); err != nil {
+				return true, err
+			}
+			dialog("已还原。", windows.MB_ICONINFORMATION)
+		}
+		return true, nil
+	}
+	p, steps := planFor(dir, found)
+	if steps == "" {
+		dialog(head+"仅检测，未修改文件或注册表。", windows.MB_ICONINFORMATION)
+		return true, nil
+	}
+	if !dialog(head+steps+"\n\n请退出游戏。再次运行可以还原，不修改注册表。\n现在修复？", ask) {
+		return true, nil
+	}
+	var path string
+	if p.loader == "" || p.needKit {
+		names := []string{"4.MinoriPatch.dll", "gal_patch-master.zip", "gal_patch-master/4.MinoriPatch.dll"}
+		if p.needKit {
+			names = []string{"12eve_win10_fix.rar"}
+		}
+		for _, base := range []string{dir, filepath.Join(dir, "补丁")} {
+			for _, name := range names {
+				candidate := filepath.Join(base, name)
+				if _, e := os.Lstat(candidate); e == nil {
+					path = candidate
+					break
+				}
+			}
+			if path != "" {
+				break
+			}
+		}
+		if path == "" {
+			if p.needKit {
+				path = choose("请选择神风 Win10 补丁 12eve_win10_fix.rar", "神风补丁 (*.rar)", "*.rar")
+			} else {
+				path = choose("请选择已有的防乱码 DLL 或 gal_patch ZIP", "前奏诗补丁 (*.dll, *.zip)", "*.dll;*.zip")
+			}
+			if path == "" {
+				return true, nil
+			}
+		}
+	}
+	files, err := p.payload(path)
+	if err != nil {
+		return true, err
+	}
+	if err = p.apply(files, minoriSamples); err != nil {
+		return true, err
+	}
+	launch := p.loader
+	if launch == "" {
+		launch = found["yorino"]
+	}
+	dialog("文件已就位。请从下面的程序启动游戏：\n\n"+launch+"\n\n如需还原，请退出游戏后再运行 GalCompat。", windows.MB_ICONINFORMATION)
 	return true, nil
 }

@@ -2,7 +2,7 @@
 
 给新版 Windows 上打不开的老 Galgame 做一点兼容检测和修复。
 
-**[下载 GalCompat.exe · v0.2.0 预览版](https://github.com/llzlau/GalCompat/releases/download/v0.2.0/GalCompat.exe)**　[版本记录](https://github.com/llzlau/GalCompat/releases)　[反馈问题](https://github.com/llzlau/GalCompat/issues)
+**[下载 GalCompat.exe · v0.3.0 预览版](https://github.com/llzlau/GalCompat/releases/download/v0.3.0/GalCompat.exe)**　[版本记录](https://github.com/llzlau/GalCompat/releases)　[反馈问题](https://github.com/llzlau/GalCompat/issues)
 
 ## 怎么用
 
@@ -10,17 +10,27 @@
 
 | 游戏 | 支持的版本 | 能做什么 |
 | --- | --- | --- |
-| 永不落幕的前奏诗 | 神风 V1.01 | 只读检测。区分原汉化 DLL 和已知的 Win10 防乱码补丁 |
-| 12月的夏娃（12月的EVE） | 枫笛 V1.51、神风 V1.0 | 只读检测。双汉化放在一起也会分开显示 |
+| 永不落幕的前奏诗 | 神风 V1.01 | 导入本地防乱码补丁，备份并还原原 DLL |
+| 12月的夏娃（12月的EVE） | 神风 V1.0 | 补齐启动文件名，支持从本地 RAR 安装和还原 |
+| 12月的夏娃 | 枫笛 V1.51 | 只读检查安装记录 |
 | 抬头看看吧，看那天上的繁星 | 本篇 AUGUST 繁中 V1.10 | 检测、修复、还原 |
 
 ## 前奏诗和 EVE
 
-只看当前目录，不运行游戏、不联网、不写文件或注册表。用文件大小和 SHA-256 识别已知样本，改过名字也能认。未匹配不代表文件损坏，也不保证识别出的游戏能正常运行。
+先退出游戏，把手头已有的补丁放到游戏根目录或下面的「补丁」目录。打开工具核对游戏和操作，点「是」。找不到补丁时会弹窗让你自己选。完成后按提示启动游戏。再次运行可以还原。
 
-- 前奏诗会检查 MinoriPatch.dll。已经匹配防乱码补丁就不用再换。
-- EVE 枫笛版只查询 32 位安装记录中的 InstallDir 和字段名称，不读取序列号或安装码的内容。
-- EVE 神风版会检查 MinoriPatch.dll、Win10 启动器、字体补丁和启动目标。启动器找不到 12eve_chs.exe 时，请先确认神风汉化程序是否改过名。枫笛版也可能用这个名字，别直接覆盖。
+**前奏诗**　支持 4.MinoriPatch.dll 或 gal_patch-master.zip，也可以手动选择已改名的已知 DLL 或 ZIP。已有防乱码补丁不用重复安装。原汉化 DLL 会保留备份，遇到不认识的 DLL 会停止。
+
+**EVE 神风版**　需要先装好神风 V1.0 汉化。已有匹配的启动器和字体补丁时，工具可以直接把改过名字的神风主程序复制为 12eve_chs.exe。两者都没有时，支持导入 2017 年的 12eve_win10_fix.rar（207024 字节）。之后用工具提示的 Win10 启动器打开。组件不全、版本未知或同名目标被枫笛版占用时不会覆盖。
+
+**EVE 枫笛版**　只查询 32 位安装记录的 InstallDir 和字段名。不读取序列号、安装码的内容，不修改注册表。两个汉化版本同目录也会分开显示。
+
+### 补丁来源和限制
+
+- [gal_patch 收录页](https://gitee.com/chinanoahli/gal_patch)将该 DLL 标为来源暂缺。[MinoriPatch 相关源码](https://github.com/Inori/FuckGalEngine/tree/master/Minori/Minori/MinoriPatch)仅作技术参考。没有确认 DLL 与具体源码版本的对应关系。
+- EVE 兼容补丁来自玩家本地的 12eve_win10_fix 包。未确认上述补丁的再分发授权，工具不附带也不代下载。请使用自己有权使用且信任的副本。哈希只用于识别版本。
+- 这两款修复离线运行，使用 NTFS 硬链接记录本工具新增的文件。保留游戏目录里的 .galcompat-minori-v1 文件夹，切勿手动清理。移动到其他磁盘、修改或替换文件可能导致无法自动还原。
+- 在副本上验证了文件部署与还原，未验证游戏内文字和实际游玩。工具不会自动运行游戏。
 
 ## 繁星修复
 
