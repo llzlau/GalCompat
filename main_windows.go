@@ -1,0 +1,152 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+const title = "GalCompat v0.1.0  ·  繁星兼容修复（预览版）"
+const game = "《抬头看看吧，看那天上的繁星》本篇\nAUGUST 繁中汉化 v1.10"
+
+func ptr(s string) *uint16 { return windows.StringToUTF16Ptr(s) }
+func dialog(msg string, style uint32) bool {
+	answer, _ := windows.MessageBox(0, ptr(msg), ptr(title), style|windows.MB_SETFOREGROUND)
+	return answer == 6 // IDYES
+}
+
+// OPENFILENAMEW for the native file picker.
+type openFile struct {
+	size                           uint32
+	owner, instance                uintptr
+	filter, custom                 *uint16
+	maxCustom, index               uint32
+	file                           *uint16
+	maxFile                        uint32
+	fileTitle                      *uint16
+	maxTitle                       uint32
+	initial, title                 *uint16
+	flags                          uint32
+	offset, ext                    uint16
+	defaultExt                     *uint16
+	data, hook, template, reserved uintptr
+	reservedSize, flagsEx          uint32
+}
+
+func choose() string {
+	var buf [32768]uint16
+	filter := append(windows.StringToUTF16("繁星汉化程序 ("+launcher+")"), windows.StringToUTF16(launcher)...)
+	filter = append(filter, 0)
+	o := openFile{filter: &filter[0], file: &buf[0], maxFile: uint32(len(buf)), title: ptr("选择游戏目录里的 " + launcher), flags: 0x1000 | 0x800 | 0x8 | 0x80000}
+	o.size = uint32(unsafe.Sizeof(o))
+	ok, _, _ := windows.NewLazySystemDLL("comdlg32.dll").NewProc("GetOpenFileNameW").Call(uintptr(unsafe.Pointer(&o)))
+	if ok == 0 {
+		return ""
+	}
+	return windows.UTF16ToString(buf[:])
+}
+
+func repairWithProgress(dir string) error {
+	u := windows.NewLazySystemDLL("user32.dll")
+	w, _, _ := u.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(ptr("STATIC"))), uintptr(unsafe.Pointer(ptr("正在从微软下载并校验组件，请稍候…"))), 0x90C00201, 0x80000000, 0, 440, 110, 0, 0, 0, 0)
+	if w == 0 {
+		return install(dir, prepare)
+	}
+	defer u.NewProc("DestroyWindow").Call(w)
+	result := make(chan error, 1)
+	go func() { result <- install(dir, prepare) }()
+	// Keep the progress window responsive even when the download is slow.
+	peek := u.NewProc("PeekMessageW")
+	dispatch := u.NewProc("DispatchMessageW")
+	tick := time.NewTicker(40 * time.Millisecond)
+	defer tick.Stop()
+	var msg [8]uintptr
+	for {
+		select {
+		case err := <-result:
+			return err
+		case <-tick.C:
+			for {
+				ok, _, _ := peek.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0, 1)
+				if ok == 0 {
+					break
+				}
+				dispatch.Call(uintptr(unsafe.Pointer(&msg)))
+			}
+		}
+	}
+}
+func run() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(filepath.Dir(exe), launcher)
+	if len(os.Args) > 1 {
+		path = os.Args[1]
+	} else if _, e := os.Stat(path); os.IsNotExist(e) {
+		path = choose()
+	}
+	if path == "" {
+		return nil
+	}
+	if !strings.EqualFold(filepath.Base(path), launcher) {
+		return fmt.Errorf("请选择 %s", launcher)
+	}
+	dir, err := filepath.Abs(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	if err = checkGame(dir); err != nil {
+		return err
+	}
+	st, err := inspect(dir)
+	if err != nil {
+		return err
+	}
+	head := game + "\n" + dir + "\n\n"
+	switch st {
+	case manual:
+		dialog(head+"已有匹配的修复文件。没有本工具的安装记录，保留原状。", windows.MB_ICONINFORMATION)
+	case installed, incomplete:
+		msg := "已修复。正常游玩请点「否」。"
+		if st == incomplete {
+			msg = "上次操作未完成。还原后可以重新修复。"
+		}
+		if dialog(head+msg+"\n\n请先退出游戏。是否还原本工具添加的文件？", windows.MB_YESNO|windows.MB_DEFBUTTON2|windows.MB_ICONQUESTION) {
+			if err = restore(dir); err != nil {
+				return err
+			}
+			dialog("已还原。", windows.MB_ICONINFORMATION)
+		}
+	case clean:
+		if !dialog(head+"版本匹配。仅在启动闪退时使用，请先退出游戏。\n\n从微软下载约 5 MB，在游戏目录添加旧版 sxs.dll 和 Microsoft.VC90.MFC 文件夹。同目录其他程序也可能加载该 DLL。再次运行可还原。\n\n现在修复？", windows.MB_YESNO|windows.MB_ICONQUESTION) {
+			return nil
+		}
+		err = repairWithProgress(dir)
+		if err != nil {
+			return err
+		}
+		if st, err = inspect(dir); err != nil {
+			return err
+		}
+		if st != installed {
+			return fmt.Errorf("修复文件不完整，请重新检测")
+		}
+		dialog("修复文件已校验。请双击游戏目录里的\n\n"+launcher+"\n\n实际启动游戏。再次运行 GalCompat 可以还原。", windows.MB_ICONINFORMATION)
+	}
+	return nil
+}
+
+func main() {
+	runtime.LockOSThread()
+	if err := run(); err != nil {
+		dialog("操作未完成\n\n"+err.Error()+"\n\n仅支持 "+game+"。请检查版本、网络和目录权限。", windows.MB_ICONERROR)
+	}
+}

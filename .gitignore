@@ -1,0 +1,8 @@
+*.exe
+*.dll
+*.cab
+*.arc
+*.zip
+*.etl
+*.log
+.galcompat-*
